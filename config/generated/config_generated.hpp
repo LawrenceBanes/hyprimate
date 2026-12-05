@@ -368,6 +368,19 @@ inline PaperMoveStyle parse_paper_move_style(const std::string& text) noexcept {
     return PaperMoveStyle::Flutter;
 }
 
+inline Scope parse_scope(const std::string& text) noexcept {
+    if (text == "all") {
+        return Scope::All;
+    }
+    if (text == "targeted") {
+        return Scope::Targeted;
+    }
+    if (text == "dragged") {
+        return Scope::Dragged;
+    }
+    return Scope::All;
+}
+
 inline Variant parse_variant(const std::string& text) noexcept {
     if (text == "native") {
         return Variant::Native;
@@ -643,6 +656,7 @@ struct SConfigValues {
     SP<Config::Values::CFloatValue> m_smokeDensity;
     SP<Config::Values::CFloatValue> m_smokeVariation;
     SP<Config::Values::CBoolValue> m_movementEnabled;
+    SP<Config::Values::CStringValue> m_movementScope;
     SP<Config::Values::CBoolValue> m_workspaceMovement;
     SP<Config::Values::CStringValue> m_movementConstructionVariant;
     SP<Config::Values::CFloatValue> m_movementLiquidStrength;
@@ -1392,6 +1406,13 @@ inline void registerConfigValues(HANDLE handle, SConfigValues& values) {
     values.m_smokeVariation = makeShared<Config::Values::CFloatValue>("plugin:hyprimate:window:options:smoke:variation", "Changes how much the smoke's shape, movement, density and wisps vary between windows and animations. Zero makes animations alike while keeping natural motion and respecting the chosen directions.", 0.5F,
         Config::Values::SFloatValueOptions{.min = 0.0F, .max = 1.0F});
     values.m_movementEnabled = makeShared<Config::Values::CBoolValue>("plugin:hyprimate:window:movement:enabled", "Turns window movement effects on or off without changing opening or closing effects.", true);
+    values.m_movementScope = makeShared<Config::Values::CStringValue>("plugin:hyprimate:window:movement:scope", "Chooses which window movement receives effects: `all` preserves the original behavior, `targeted` includes explicitly moved or resized windows, and `dragged` includes only an actively dragged or resized window.", "all",
+        Config::Values::SStringValueOptions{.validator = [](const Config::STRING& value) -> std::expected<void, std::string> {
+            if (value == "all" || value == "targeted" || value == "dragged") {
+                return {};
+            }
+            return std::unexpected(std::string("plugin:hyprimate:window:movement:scope must be one of: all, targeted, dragged"));
+        },});
     values.m_workspaceMovement = makeShared<Config::Values::CBoolValue>("plugin:hyprimate:window:movement:workspace_movement", "Lets workspace slides trigger window movement effects. Turning this off does not affect ordinary movement, opening or closing.", true);
     values.m_movementConstructionVariant = makeShared<Config::Values::CStringValue>("plugin:hyprimate:window:movement:options:construction:variant", "Chooses how windows move: `crew_carry` carries the whole window, `crane` lifts it, and `piece_by_piece` moves its pieces. These use workers to resize; `native` uses Hyprland's normal movement and resizing.", "crew_carry",
         Config::Values::SStringValueOptions{.validator = [](const Config::STRING& value) -> std::expected<void, std::string> {
@@ -1975,6 +1996,7 @@ inline void registerConfigValues(HANDLE handle, SConfigValues& values) {
      || !HyprlandAPI::addConfigValueV2(handle, values.m_smokeDensity)
      || !HyprlandAPI::addConfigValueV2(handle, values.m_smokeVariation)
      || !HyprlandAPI::addConfigValueV2(handle, values.m_movementEnabled)
+     || !HyprlandAPI::addConfigValueV2(handle, values.m_movementScope)
      || !HyprlandAPI::addConfigValueV2(handle, values.m_workspaceMovement)
      || !HyprlandAPI::addConfigValueV2(handle, values.m_movementConstructionVariant)
      || !HyprlandAPI::addConfigValueV2(handle, values.m_movementLiquidStrength)
@@ -2500,6 +2522,7 @@ inline SConfig readConfig(const SConfigValues& values) {
     config.smoke.shared.density = detail::clamp_float(values.m_smokeDensity->value(), 0.25F, 2.0F);
     config.smoke.shared.variation = detail::clamp_float(values.m_smokeVariation->value(), 0.0F, 1.0F);
     config.movement.enabled = values.m_movementEnabled->value();
+    config.movement.scope = detail::parse_scope(values.m_movementScope->value());
     config.movement.workspaceMovement = values.m_workspaceMovement->value();
     config.construction.movement.variant = detail::parse_variant(values.m_movementConstructionVariant->value());
     config.liquid.movement.strength = detail::clamp_float((values.m_movementLiquidStrengthSet.setByUser() || !values.m_globalLiquidStrengthSet.setByUser() ? values.m_movementLiquidStrength->value() : values.m_globalLiquidStrength->value()), 0.0F, 1.5F);

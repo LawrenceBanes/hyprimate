@@ -30,6 +30,7 @@ namespace hyprimate::animation {
         bool workspace_visible = true, workspace_moving = false, pinned = false;
         bool no_screen_share = false;
         bool resize_held = false;
+        MovementIntent movement_intent = MovementIntent::None;
         std::uint32_t output_transform = 0;
     };
     template <class Canvas>

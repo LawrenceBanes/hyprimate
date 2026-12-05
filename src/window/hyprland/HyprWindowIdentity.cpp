@@ -1,5 +1,7 @@
 #include <algorithm>
 
+#include <hyprland/src/desktop/view/window/Window.hpp>
+
 #include "HyprWindowPort.hpp"
 
 using namespace hyprimate::animation;
@@ -86,7 +88,19 @@ PHLMONITOR CHyprWindowPort::monitor_for(MonitorId monitor_id) const {
     }
     return {};
 }
-void CHyprWindowPort::forget_window_reference([[maybe_unused]] WindowId window) {
+void CHyprWindowPort::mark_movement_target(const PHLWINDOW &window) {
+    if (!window) return;
+    const auto id = identity(PHLWINDOWREF{window});
+    std::erase_if(m_movement_targets, [&](const auto &target) { return target.id == id || target.window.expired(); });
+    m_movement_targets.push_back({.id = id, .monitor = monitor_identity(window->m_monitor.lock()),
+        .workspace = workspace_identity(window->m_workspace), .window = PHLWINDOWREF{window},
+        .expires = Clock::now() + std::chrono::milliseconds(750)});
+}
+void CHyprWindowPort::consume_movement_target(WindowId window) {
+    std::erase_if(m_movement_targets, [&](const auto &target) { return target.id == window; });
+}
+void CHyprWindowPort::forget_window_reference(WindowId window) {
+    std::erase_if(m_movement_targets, [&](const auto &target) { return target.id == window || target.window.expired(); });
     // Keep live weak identities stable if a later host event reports the same object.
     std::erase_if(m_windows, [](const auto &item) { return item.object.expired(); });
 }

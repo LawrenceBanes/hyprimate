@@ -290,16 +290,30 @@ std::optional<Observation> CHyprWindowPort::observe(const WindowRef &ref) const 
     result.animating_in = WINDOW->presentation().animatingIn();
     result.layout_animated = WINDOW->positionAnimation()->isBeingAnimated() ||
                              WINDOW->sizeAnimation()->isBeingAnimated();
-    if (TARGET && TARGET->window() == WINDOW) {
+    if (TARGET && TARGET->window() == WINDOW && drag->dragThresholdReached()) {
         const auto mode = drag->mode();
         result.held = mode == MBIND_MOVE;
         result.resize_held = mode == MBIND_RESIZE || mode == MBIND_RESIZE_FORCE_RATIO ||
                              mode == MBIND_RESIZE_BLOCK_RATIO;
+        if (result.held || result.resize_held) result.movement_intent = MovementIntent::Dragged;
     }
     result.workspace_visible = !WORKSPACE || WORKSPACE->visible();
     result.workspace_moving = PRESENTATION.workspaceOffsetAnimating;
     result.pinned = static_cast<bool>(WINDOW->m_state & Desktop::View::WINDOW_STATE_PINNED);
     result.no_screen_share = WINDOW->m_ruleApplicator->noScreenShare().valueOrDefault();
+    const auto NOW = hyprimate::animation::Clock::now();
+    std::erase_if(m_movement_targets, [&](const auto &target) { return target.expires <= NOW || target.window.expired(); });
+    std::erase_if(m_movement_targets, [&](const auto &target) {
+        if (target.expires <= NOW || target.window.expired()) return true;
+        if (target.id == result.window && target.window.lock() == WINDOW &&
+            !movement_target_live(target.id, target.monitor, target.workspace, target.expires,
+                result.window, result.monitor, result.workspace, NOW)) return true;
+        return false;
+    });
+    if (result.movement_intent == MovementIntent::None && std::any_of(m_movement_targets.begin(), m_movement_targets.end(), [&](const auto &target) {
+            return movement_target_live(target.id, target.monitor, target.workspace, target.expires,
+                result.window, result.monitor, result.workspace, NOW) && target.window.lock() == WINDOW;
+        })) result.movement_intent = MovementIntent::Targeted;
     return result;
 }
 bool CHyprWindowPort::mapped_blur_required(const WindowRef &ref) {

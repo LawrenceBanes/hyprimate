@@ -730,6 +730,10 @@ namespace hyprimate::animation {
                     std::chrono::duration<double>(stamp.now - window.previous_sample).count();
             }
         }
+        if (motion && observation->movement_intent == MovementIntent::Targeted) {
+            if constexpr (requires { m_port.consume_movement_target(window.id); })
+                m_port.consume_movement_target(window.id);
+        }
         auto ACTIVE_MOTION = motion_kind(window, bypass_sample ? *bypass_sample : *observation, motion);
         if (ACTIVE_MOTION == MotionKind::Resize && !m_policy.resize_style && window.handle) {
             const auto *entry = record(*window.handle);

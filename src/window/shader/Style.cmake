@@ -64,7 +64,8 @@ add_library(shader-gles STATIC
     src/shader/GlesWindowLifecycle.cpp
     src/shader/GlesState.cpp
     src/shader/GlesProgram.cpp
-    src/shader/GlesInstanceStorage.cpp)
+    src/shader/GlesInstanceStorage.cpp
+    src/shader/ContinuationConsumer.cpp)
 target_include_directories(shader-gles PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(shader-gles PUBLIC shader-package compute-gles)
 foreach(target compute-source compute-gles shader-package shader-gles)
@@ -102,7 +103,7 @@ if(HYPRIMATE_ENABLE_WASM)
     target_include_directories(shader-wasm SYSTEM PRIVATE "${WASMTIME_INCLUDE_DIR}")
     target_link_libraries(shader-wasm PRIVATE "${WASMTIME_LIBRARY}" ${CMAKE_DL_LIBS} Threads::Threads)
     target_compile_options(shader-wasm PRIVATE $<$<CXX_COMPILER_ID:GNU>:-fno-gnu-unique>)
-    target_sources(shader-gles PRIVATE src/shader/GlesWasm.cpp src/shader/ContinuationConsumer.cpp)
+    target_sources(shader-gles PRIVATE src/shader/GlesWasm.cpp)
     target_compile_definitions(shader-gles PRIVATE HYPRIMATE_ENABLE_WASM)
     target_link_libraries(shader-gles PRIVATE shader-wasm)
 endif()

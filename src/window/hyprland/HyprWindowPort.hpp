@@ -131,6 +131,8 @@ class CHyprWindowPort {
         std::uint64_t fadeout_id) const;
     void suppress_native(std::uint64_t fadeout_id, bool suppress);
     void forget_window_reference(hyprimate::animation::WindowId window);
+    void mark_movement_target(const PHLWINDOW &window);
+    void consume_movement_target(hyprimate::animation::WindowId window);
     [[nodiscard]] std::optional<hyprimate::animation::ScreenFacts> monitor_facts(
         hyprimate::animation::MonitorId monitor_id) const;
     std::span<const hyprimate::animation::MonitorId> monitors_overlapping(
@@ -165,6 +167,14 @@ class CHyprWindowPort {
     mutable std::vector<Identity<PHLWINDOWREF>> m_windows;
     mutable std::vector<Identity<PHLMONITORREF>> m_monitors;
     mutable std::vector<Identity<PHLWORKSPACEREF>> m_workspaces;
+    struct MovementTarget {
+        hyprimate::animation::WindowId id = 0;
+        hyprimate::animation::MonitorId monitor = 0;
+        hyprimate::animation::WorkspaceId workspace = 0;
+        PHLWINDOWREF window;
+        hyprimate::animation::Clock::time_point expires;
+    };
+    mutable std::vector<MovementTarget> m_movement_targets;
 #ifdef HYPRIMATE_HAS_SNAPSHOT_PAINT
     struct SnapshotPaint {
         hyprimate::animation::CloseSnapshotPaint proof;

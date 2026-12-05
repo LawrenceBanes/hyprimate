@@ -708,6 +708,7 @@ hl.config({
                         },
                     },
                     enabled = true,
+                    scope = "all",
                     workspace_movement = true,
                 },
             },

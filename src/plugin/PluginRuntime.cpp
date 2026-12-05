@@ -13,12 +13,14 @@
 
 #include <aquamarine/output/Output.hpp>
 #include <hyprland/src/config/ConfigValue.hpp>
+#include <hyprland/src/config/shared/actions/ConfigActions.hpp>
 #include <hyprland/src/config/values/types/BoolValue.hpp>
 #include <hyprland/src/config/values/types/ColorValue.hpp>
 #include <hyprland/src/config/values/types/FloatValue.hpp>
 #include <hyprland/src/config/values/types/IntValue.hpp>
 #include <hyprland/src/config/values/types/StringValue.hpp>
 #include <hyprland/src/desktop/state/WindowState.hpp>
+#include <hyprland/src/desktop/state/FocusState.hpp>
 #include <hyprland/src/desktop/view/window/Window.hpp>
 #include <hyprland/src/event/EventBus.hpp>
 #include <hyprland/src/helpers/Color.hpp>
@@ -63,6 +65,13 @@ namespace {
         return (std::uint64_t{entropy()} << 32U) | entropy();
     }
 
+    void *exact_action_symbol(const std::vector<SFunctionMatch> &matches, const char *signature) {
+        void *result = nullptr;
+        int count = 0;
+        for (const auto &match : matches) if (match.demangled == signature) { result = match.address; ++count; }
+        return count == 1 ? result : nullptr;
+    }
+
 }  // namespace
 
 class CPluginRuntime::Impl {
@@ -73,6 +82,18 @@ class CPluginRuntime::Impl {
     Impl &operator=(const Impl &) = delete;
     Impl(Impl &&) = delete;
     Impl &operator=(Impl &&) = delete;
+
+    void install_movement_hooks();
+    void unhook_movement_hooks();
+    void mark_action_target(const std::optional<PHLWINDOW> &window);
+    static Config::Actions::ActionResult hook_move_direction(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_swap_direction(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_move_group(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_move_position(const Vector2D &, bool, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_resize(const Vector2D &, bool, std::optional<PHLWINDOW>);
+    static Impl *s_movement_hooks;
+    CFunctionHook *m_move_direction_hook = nullptr, *m_swap_direction_hook = nullptr, *m_move_group_hook = nullptr;
+    CFunctionHook *m_move_position_hook = nullptr, *m_resize_hook = nullptr;
 
   private:
     void configure(bool refresh_effects = false);
@@ -152,6 +173,7 @@ CPluginRuntime::Impl::Impl(HANDLE handle) : m_handle(handle) {
     configure_workspace();
     configure_wallpaper();
     configure();
+    install_movement_hooks();
 
     m_open = Event::bus()->m_events.window.openLate.listen([this](const PHLWINDOW &window) {
         if (window) {
@@ -247,7 +269,99 @@ CPluginRuntime::Impl::Impl(HANDLE handle) : m_handle(handle) {
     }
 }
 
+CPluginRuntime::Impl *CPluginRuntime::Impl::s_movement_hooks = nullptr;
+
+void CPluginRuntime::Impl::mark_action_target(const std::optional<PHLWINDOW> &window) {
+    auto target = window.value_or(Desktop::focusState() ? Desktop::focusState()->window() : PHLWINDOW{});
+    if (target) m_port.mark_movement_target(target);
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_direction(
+    Math::eDirection direction, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::moveInDirection);
+    const auto original = owner && owner->m_move_direction_hook
+        ? reinterpret_cast<Fn>(owner->m_move_direction_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_swap_direction(
+    Math::eDirection direction, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::swapInDirection);
+    const auto original = owner && owner->m_swap_direction_hook
+        ? reinterpret_cast<Fn>(owner->m_swap_direction_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_group(
+    Math::eDirection direction, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::moveWindowOrGroup);
+    const auto original = owner && owner->m_move_group_hook
+        ? reinterpret_cast<Fn>(owner->m_move_group_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_position(
+    const Vector2D &position, bool relative, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::move);
+    const auto original = owner && owner->m_move_position_hook
+        ? reinterpret_cast<Fn>(owner->m_move_position_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(position, relative, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_resize(
+    const Vector2D &size, bool relative, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::resize);
+    const auto original = owner && owner->m_resize_hook
+        ? reinterpret_cast<Fn>(owner->m_resize_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(size, relative, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+void CPluginRuntime::Impl::install_movement_hooks() {
+    if (s_movement_hooks && s_movement_hooks != this) {
+        notify("[hyprimate] movement scope hooks unavailable: another runtime owns them");
+        return;
+    }
+    s_movement_hooks = this;
+    struct HookSpec { const char *name; const char *signature; const void *replacement; CFunctionHook **slot; };
+    const std::array specs{
+        HookSpec{"moveInDirection", "Config::Actions::moveInDirection(Math::eDirection, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_move_direction), &m_move_direction_hook},
+        HookSpec{"swapInDirection", "Config::Actions::swapInDirection(Math::eDirection, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_swap_direction), &m_swap_direction_hook},
+        HookSpec{"moveWindowOrGroup", "Config::Actions::moveWindowOrGroup(Math::eDirection, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_move_group), &m_move_group_hook},
+        HookSpec{"move", "Config::Actions::move(Hyprutils::Math::Vector2D const&, bool, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_move_position), &m_move_position_hook},
+        HookSpec{"resize", "Config::Actions::resize(Hyprutils::Math::Vector2D const&, bool, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_resize), &m_resize_hook},
+    };
+    for (const auto &spec : specs) {
+        const auto address = exact_action_symbol(HyprlandAPI::findFunctionsByName(m_handle, spec.name), spec.signature);
+        if (!address) { notify(std::string("[hyprimate] movement scope dispatcher unavailable: ") + spec.name); continue; }
+        *spec.slot = HyprlandAPI::createFunctionHook(m_handle, address, spec.replacement);
+        if (!*spec.slot || !(*spec.slot)->hook()) {
+            if (*spec.slot) HyprlandAPI::removeFunctionHook(m_handle, *spec.slot);
+            *spec.slot = nullptr;
+            notify(std::string("[hyprimate] movement scope dispatcher hook failed: ") + spec.name);
+        }
+    }
+}
+
+void CPluginRuntime::Impl::unhook_movement_hooks() {
+    for (auto **slot : {&m_move_direction_hook, &m_swap_direction_hook, &m_move_group_hook, &m_move_position_hook, &m_resize_hook}) {
+        if (*slot) HyprlandAPI::removeFunctionHook(m_handle, *slot);
+        *slot = nullptr;
+    }
+    if (s_movement_hooks == this) s_movement_hooks = nullptr;
+}
+
 CPluginRuntime::Impl::~Impl() {
+    unhook_movement_hooks();
     if (m_continuation) m_continuation->shutdown();
     if (m_continuation) m_continuation->set_callbacks(nullptr);
     m_continuation_presentation.reset();
@@ -356,7 +470,12 @@ void CPluginRuntime::Impl::configure(bool refresh_effects) {
         .closing = m_config.close.enabled,
         .workspace_movement = m_config.movement.workspaceMovement,
         .during_workspace_switch = m_config.duringWorkspaceSwitch,
-        .close_available = m_close_available});
+        .close_available = m_close_available,
+        .movement_scope = m_config.movement.scope == hyprimate::config::Scope::Targeted
+            ? hyprimate::animation::MovementScope::Targeted
+            : m_config.movement.scope == hyprimate::config::Scope::Dragged
+                ? hyprimate::animation::MovementScope::Dragged
+                : hyprimate::animation::MovementScope::All});
 }
 
 void CPluginRuntime::Impl::warm_style() {

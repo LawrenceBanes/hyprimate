@@ -19,6 +19,19 @@ namespace hyprimate::animation {
     using WorkspaceId = std::uint64_t;
     using FrameId = std::uint64_t;
     struct ContinuationAdvance;
+    enum class MovementIntent : std::uint8_t { None, Targeted, Dragged };
+    enum class MovementScope : std::uint8_t { All, Targeted, Dragged };
+    constexpr bool movement_scope_allows(MovementScope scope, MovementIntent intent,
+        bool workspace_motion = false) noexcept {
+        return workspace_motion || scope == MovementScope::All ||
+            (scope == MovementScope::Targeted && intent != MovementIntent::None) ||
+            (scope == MovementScope::Dragged && intent == MovementIntent::Dragged);
+    }
+    constexpr bool movement_target_live(WindowId expected, MonitorId target_monitor,
+        WorkspaceId target_workspace, Clock::time_point expires, WindowId window,
+        MonitorId monitor, WorkspaceId workspace, Clock::time_point now) noexcept {
+        return expected == window && target_monitor == monitor && target_workspace == workspace && now < expires;
+    }
 
     struct Policy {
         config::Style style{};
@@ -28,6 +41,7 @@ namespace hyprimate::animation {
         bool opening = false, movement = false, closing = false, workspace_movement = false;
         bool during_workspace_switch = false;
         bool close_available = false;
+        MovementScope movement_scope = MovementScope::All;
     };
     enum class MotionKind : std::uint8_t { Move, Resize };
     struct Neighbourhood {

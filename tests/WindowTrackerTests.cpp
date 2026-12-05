@@ -7,6 +7,20 @@ using namespace hyprimate;
 using namespace hyprimate::animation;
 
 int main() {
+    CHECK(movement_scope_allows(MovementScope::All, MovementIntent::None));
+    CHECK(movement_scope_allows(MovementScope::Targeted, MovementIntent::Targeted));
+    CHECK(movement_scope_allows(MovementScope::Targeted, MovementIntent::Dragged));
+    CHECK(!movement_scope_allows(MovementScope::Targeted, MovementIntent::None));
+    CHECK(movement_scope_allows(MovementScope::Dragged, MovementIntent::Dragged));
+    CHECK(!movement_scope_allows(MovementScope::Dragged, MovementIntent::Targeted));
+    CHECK(movement_scope_allows(MovementScope::Targeted, MovementIntent::None, true));
+    const auto issued = Clock::time_point{} + std::chrono::seconds(1);
+    const auto expires = issued + std::chrono::milliseconds(750);
+    CHECK(movement_target_live(8, 2, 3, expires, 8, 2, 3, issued)); // dispatcher target
+    CHECK(!movement_target_live(8, 2, 3, expires, 9, 2, 3, issued)); // destroyed/replaced identity
+    CHECK(!movement_target_live(8, 2, 3, expires, 8, 4, 3, issued)); // monitor transition
+    CHECK(!movement_target_live(8, 2, 3, expires, 8, 2, 4, issued)); // workspace transition cancels intent
+    CHECK(!movement_target_live(8, 2, 3, expires, 8, 2, 3, expires)); // stale intent expires
     Observation before;
     before.monitor = 1;
     before.workspace = 1;

@@ -284,6 +284,7 @@ hl.window_rule({ name = "suppress-maximize-events", match = { class = ".*" }, su
 --                         },
 --                     },
 --                     enabled = true,
+--                     scope = "all",
 --                     workspace_movement = true,
 --                 },
 --             },

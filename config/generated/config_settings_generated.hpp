@@ -35,6 +35,7 @@ enum class Style : std::uint8_t { Liquid, Paper, Cloth, Swarm, Bubble, Smoke, Bu
 enum class ClosingStyle : std::uint8_t { Consume, Curl };
 enum class DebrisDirection : std::uint8_t { Natural, Fall, Rise, Wind };
 enum class PaperMoveStyle : std::uint8_t { Flutter, Glide };
+enum class Scope : std::uint8_t { All, Targeted, Dragged };
 enum class Variant : std::uint8_t { Native, CrewCarry, Crane, PieceByPiece };
 
 struct SConstructionShared {
@@ -581,6 +582,7 @@ struct SResizeSettings {
 
 struct SMovement {
     bool enabled{};
+    Scope scope{};
     bool workspaceMovement{};
     bool operator==(const SMovement &) const = default;
 };

@@ -74,7 +74,7 @@ Do not load both Hyprimate builds at once. Plugin loading/unloading and live con
 
 **Description:**
 
-Adds an opt-in movement scope so intentional mouse and keyboard window movement can receive Hyprimate effects while passive tiling reflows remain native Hyprland animations. The default `all` preserves existing behavior; `targeted` marks the moved/resized dispatcher target or active drag target, and `dragged` admits only active pointer manipulation. Intent is tied to weak window references, expires if no matching geometry update arrives, and does not suppress the selected window's acquired settling animation. Workspace movement remains controlled by the existing workspace setting.
+Adds an opt-in movement scope so intentional mouse and keyboard window movement can receive Hyprimate effects while passive tiling reflows remain native Hyprland animations. The default `all` preserves existing behavior, including workspace slides when enabled; `targeted` marks only the moved/resized dispatcher target or active drag target and leaves incidental workspace slides native, while `dragged` admits only active pointer manipulation. Intent is tied to weak window references, expires if no matching geometry update arrives, and does not suppress the selected window's acquired settling animation.
 
 Includes generated configuration documentation, scope regression tests, a build fix for the non-WASM shader consumer, and this report. The candidate builds against the installed ABI; automated test results and the live visual checks recorded above are documented. Live mouse-drag validation remains pending.
 

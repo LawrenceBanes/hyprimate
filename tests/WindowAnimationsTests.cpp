@@ -3820,6 +3820,75 @@ namespace {
         CHECK(fixture.probe().projected.size() == 1);
     }
 
+    void mapped_movement_scope_gates_passive_windows_before_acquisition() {
+        struct Case { MovementScope scope; MovementIntent intent; bool passive_allowed; };
+        for (const auto [scope, intent, passive_allowed] : {
+                 Case{MovementScope::All, MovementIntent::None, true},
+                 Case{MovementScope::Targeted, MovementIntent::Targeted, false},
+                 Case{MovementScope::Dragged, MovementIntent::Dragged, false}}) {
+            LifecycleFixture fixture;
+            fixture.policy.opening = false;
+            fixture.policy.open_style.reset();
+            fixture.policy.movement_scope = scope;
+            fixture.module.configure(fixture.policy);
+            fixture.window(1, 1, false);
+            fixture.window(2, 1, false);
+            fixture.frame();
+
+            auto &target = fixture.port.windows.at(1);
+            auto &passive = fixture.port.windows.at(2);
+            target.movement_intent = intent;
+            target.body.x += 12;
+            target.capture.x += 12;
+            passive.body.x += 12;
+            passive.capture.x += 12;
+            fixture.frame();
+
+            CHECK(fixture.port.transformers.contains(1));
+            CHECK(fixture.port.transformers.contains(2) == passive_allowed);
+            CHECK(fixture.probe().motions_started.size() == (passive_allowed ? 2u : 1u));
+            if (!fixture.port.transformers.contains(1)) continue;
+            const auto owner = fixture.handle(1);
+            CHECK(fixture.module.active(owner));
+
+            // Intent is consumed after the geometry observation. The selected
+            // window's already-acquired settling animation remains its owner.
+            target.movement_intent = MovementIntent::None;
+            fixture.frame();
+            CHECK(fixture.handle(1) == owner);
+            CHECK(fixture.module.active(owner));
+            CHECK(fixture.port.transformers.contains(2) == passive_allowed);
+        }
+    }
+
+    void mapped_movement_scope_targets_resize_without_animating_neighbours() {
+        LifecycleFixture fixture;
+        fixture.policy.opening = false;
+        fixture.policy.open_style.reset();
+        fixture.policy.movement_scope = MovementScope::Targeted;
+        fixture.module.configure(fixture.policy);
+        fixture.log().accepts_resize = true;
+        fixture.probe().require_translation = false;
+        fixture.window(1, 1, false);
+        fixture.window(2, 1, false);
+        fixture.frame();
+
+        auto &target = fixture.port.windows.at(1);
+        auto &passive = fixture.port.windows.at(2);
+        target.movement_intent = MovementIntent::Targeted;
+        target.body.w += 14;
+        target.capture.w += 14;
+        target.goal_body.w += 14;
+        passive.body.w += 14;
+        passive.capture.w += 14;
+        passive.goal_body.w += 14;
+        fixture.frame();
+
+        CHECK(fixture.port.transformers.contains(1));
+        CHECK(!fixture.port.transformers.contains(2));
+        CHECK(fixture.probe().motions_started == std::vector<MotionKind>{MotionKind::Resize});
+    }
+
     void mapped_translation_move_retains_resize_samples_without_override() {
         LifecycleFixture fixture;
         fixture.policy.opening = false;
@@ -7810,6 +7879,8 @@ int main() try {
     nested_close_draw_keeps_outer_state_and_visuals();
     close_submission_rechecks_model_suppression();
     mapped_lifecycle_motion_requires_raw_translation();
+    mapped_movement_scope_gates_passive_windows_before_acquisition();
+    mapped_movement_scope_targets_resize_without_animating_neighbours();
     mapped_translation_move_retains_resize_samples_without_override();
     mapped_translation_move_yields_to_selected_resize_and_worker_policy();
     mapped_translation_open_continues_motion_until_close();

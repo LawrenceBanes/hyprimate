@@ -10,7 +10,7 @@
 
 ## Behavior and implementation
 
-`window.movement.scope` is generated from `config/settings.json`, with validated values `all`, `targeted`, and `dragged`. The default remains `all`. Scope admission occurs in mapped-motion classification, before a movement style is acquired. Workspace transitions continue to follow `window.movement.workspace_movement`. Drag intent comes from the live Hyprland drag controller target after its drag threshold is reached. Keyboard target intent is recorded at the `Config::Actions` boundary for directional move, directional swap, group move, absolute/relative move, and resize dispatchers. The target reference is weak, expires after 750 ms without geometry motion, is consumed on observed movement, and is cleared when the window reference is forgotten. Existing acquired movement styles continue their settling after intent is consumed.
+`window.movement.scope` is generated from `config/settings.json`, with validated values `all`, `targeted`, and `dragged`. The default remains `all`. Scope admission gates both mapped-motion classification and the fallback movement-style acquisition path before a movement style can be acquired. Workspace transitions continue to follow `window.movement.workspace_movement`. Drag intent comes from the live Hyprland drag controller target after its drag threshold is reached. Keyboard target intent is recorded at the `Config::Actions` boundary for directional move, directional swap, group move, absolute/relative move, and resize dispatchers. The target reference is weak, expires after 750 ms without geometry motion, is consumed on observed movement, and is cleared when the window reference is forgotten. Existing acquired movement styles continue their settling after intent is consumed.
 
 The existing open and close paths and the style implementations are not changed. Passive tiled neighbors have no dispatcher or drag intent, so their geometry motion is rejected in `targeted` and `dragged` scopes and falls through to Hyprland rendering.
 
@@ -24,20 +24,20 @@ cmake --build build-targeted --target hyprimate window-tracker-tests window-anim
 ctest --test-dir build-targeted --output-on-failure -R 'window-(tracker|animations)-tests'
 ```
 
-`update-config` completed, the normal plugin target passed its Hyprland import/symbol check, and both `window-tracker-tests` and `window-animations-tests` passed under CTest (2/2). The scope predicate has unit coverage for default compatibility, no-intent passive motion, targeted keyboard/drag intent, dragged-only behavior, and workspace-policy preservation. Keyboard dispatcher and visual rendering checks were also run live as listed below; actual mouse-drag integration remains unverified.
+`update-config` completed, the normal plugin target passed its Hyprland import/symbol check, and both `window-tracker-tests` and `window-animations-tests` passed under CTest (2/2). Tests cover default compatibility, target versus passive windows through mapped animation acquisition, target versus passive resizing, settling ownership after intent consumption, targeted keyboard/drag intent, dragged-only behavior, and workspace-policy preservation. An animation-level regression caught and closed a fallback acquisition path that bypassed the scope gate. Keyboard dispatcher and visual rendering checks were also run live as listed below; actual mouse-drag integration remains unverified.
 
-Live checks were then performed in the running Hyprland session without restarting it. The staged candidate was loaded only on an isolated test workspace; afterward it was unloaded, the four original workspace-1 windows remained, and `decoration:wobble:enabled` was restored to `true`. The installed `hyprimate.so` hash remained `b3982602e9165f11b0f0ead7727e2ba1d33dcdf9bb53a52d0490da9f862e72a9`; the staged candidate hash is `4d8498b545dbc3a8dece7f340f55d819085308f67c764f72bed2b3dd7829107b`.
+Live checks were performed in the running Hyprland session without restarting it. The staged candidate was loaded only on an isolated test workspace; afterward it was unloaded, the four original workspace-1 windows remained, and `decoration:wobble:enabled` was restored to `true`. The installed `hyprimate.so` hash remains `b3982602e9165f11b0f0ead7727e2ba1d33dcdf9bb53a52d0490da9f862e72a9`; the refreshed staged candidate hash is `51ce7b81873789610f0d7f2e2bd0e285bc0e53e91cbae230b7bc2d8b96714323`.
 
 Observed visual results with three colored tiled test windows and the smoke style:
 
-- `targeted`: a keyboard move and keyboard resize showed smoke on the dispatched target; neighboring windows reflowed as plain rectangles.
-- `all`: a keyboard move showed the original broad deformation on the target and reflowing neighbors.
+- `targeted`: keyboard moves and a keyboard resize showed smoke on the dispatched target; other tiled windows reflowed as plain rectangles. A repeat check after fixing the fallback acquisition path confirmed that a tile swap deforms only the explicitly dispatched window.
+- `all`: keyboard moves showed the original broad deformation on the target and reflowing neighbors.
 - `dragged`: a keyboard move did not produce movement smoke.
 - Opening and closing a temporary window retained lifecycle effects while its reflowing neighbors remained plain.
 - With `workspace_movement=false`, switching between test workspaces showed native workspace sliding without movement smoke.
 - The plugin configuration was accepted with no `hyprctl configerrors` output.
 
-The mouse drag case was not visually exercised: this session has no `/dev/uinput`, so the test environment could not synthesize a pointer drag. Automated scope tests cover drag intent policy, but that does not replace live mouse validation. Cancellation, destruction, workspace transitions, and expiry have helper-level coverage; the complete end-to-end matrix requested in the mission is not yet demonstrated.
+The mouse drag case was not visually exercised: this session has no `/dev/uinput`, so the test environment could not synthesize a pointer drag. Automated scope tests cover drag intent policy, but that does not replace live mouse validation. Monitor/workspace mismatch and expiry have helper-level coverage; destruction cleanup is implemented with the weak window reference and `forget_window_reference`, but does not yet have a dedicated host-adapter test. The complete end-to-end matrix requested in the mission is not yet demonstrated.
 
 ## Reversible operator validation
 

@@ -335,7 +335,11 @@ namespace hyprimate::animation {
         };
         const auto base_moves = [&] {
             bool moves = false;
-            if (motion && m_policy.movement && m_policy.enabled && !m_policy.inert) {
+            const bool workspace_motion = motion &&
+                (motion->workspace_moving || motion->workspace_shifted);
+            const bool admitted = movement_scope_allows(m_policy.movement_scope,
+                observation.movement_intent, workspace_motion);
+            if (motion && admitted && m_policy.movement && m_policy.enabled && !m_policy.inert) {
                 selected(m_policy.style, [&]<class Style>(auto &resources) {
                     if constexpr (requires { Style::moves(*motion, resources); }) {
                         moves = Style::moves(*motion, resources);

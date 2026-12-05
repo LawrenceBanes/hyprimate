@@ -24,7 +24,20 @@ cmake --build build-targeted --target hyprimate window-tracker-tests window-anim
 ctest --test-dir build-targeted --output-on-failure -R 'window-(tracker|animations)-tests'
 ```
 
-`update-config` completed, the normal plugin target passed its Hyprland import/symbol check, and both `window-tracker-tests` and `window-animations-tests` passed under CTest (2/2). The scope predicate has unit coverage for default compatibility, no-intent passive motion, targeted keyboard/drag intent, dragged-only behavior, and workspace-policy preservation. Host-specific mouse/dispatcher integration and visual rendering still require operator validation in a live compositor; this report does not claim those visual checks passed.
+`update-config` completed, the normal plugin target passed its Hyprland import/symbol check, and both `window-tracker-tests` and `window-animations-tests` passed under CTest (2/2). The scope predicate has unit coverage for default compatibility, no-intent passive motion, targeted keyboard/drag intent, dragged-only behavior, and workspace-policy preservation. Keyboard dispatcher and visual rendering checks were also run live as listed below; actual mouse-drag integration remains unverified.
+
+Live checks were then performed in the running Hyprland session without restarting it. The staged candidate was loaded only on an isolated test workspace; afterward it was unloaded, the four original workspace-1 windows remained, and `decoration:wobble:enabled` was restored to `true`. The installed `hyprimate.so` hash remained `b3982602e9165f11b0f0ead7727e2ba1d33dcdf9bb53a52d0490da9f862e72a9`; the staged candidate hash is `4d8498b545dbc3a8dece7f340f55d819085308f67c764f72bed2b3dd7829107b`.
+
+Observed visual results with three colored tiled test windows and the smoke style:
+
+- `targeted`: a keyboard move and keyboard resize showed smoke on the dispatched target; neighboring windows reflowed as plain rectangles.
+- `all`: a keyboard move showed the original broad deformation on the target and reflowing neighbors.
+- `dragged`: a keyboard move did not produce movement smoke.
+- Opening and closing a temporary window retained lifecycle effects while its reflowing neighbors remained plain.
+- With `workspace_movement=false`, switching between test workspaces showed native workspace sliding without movement smoke.
+- The plugin configuration was accepted with no `hyprctl configerrors` output.
+
+The mouse drag case was not visually exercised: this session has no `/dev/uinput`, so the test environment could not synthesize a pointer drag. Automated scope tests cover drag intent policy, but that does not replace live mouse validation. Cancellation, destruction, workspace transitions, and expiry have helper-level coverage; the complete end-to-end matrix requested in the mission is not yet demonstrated.
 
 ## Reversible operator validation
 
@@ -38,17 +51,24 @@ This does not overwrite `hyprimate.so` or load a plugin. For a live test, load t
 
 ```sh
 hyprctl plugin load ~/.local/lib/hypr/hyprimate-targeted.so
-hyprctl keyword plugin:hyprimate:window:movement:scope targeted
+hyprctl eval 'hl.config({ plugin = { hyprimate = { window = { movement = { scope = "targeted" } } } } })'
 ```
 
-Use `dragged` to test mouse-only scope, and `all` to compare with the original behavior. Restore/unload with:
+Use `dragged` to test active pointer movement, and `all` to compare with the original behavior. To avoid colliding with the existing Hyprland wobble plugin, temporarily disable wobble before loading Hyprimate, then restore it after unloading. A session test can use:
+
+```sh
+hyprctl eval 'hl.config({ decoration = { wobble = { enabled = false } } })'
+hyprctl plugin load ~/.local/lib/hypr/hyprimate-targeted.so
+```
+
+Restore/unload with:
 
 ```sh
 hyprctl plugin unload ~/.local/lib/hypr/hyprimate-targeted.so
-rm ~/.local/lib/hypr/hyprimate-targeted.so
+hyprctl eval 'hl.config({ decoration = { wobble = { enabled = true } } })'
 ```
 
-Do not load both Hyprimate builds at once. Plugin loading/unloading and live configuration changes do not require restarting Hyprland. The operator should use three tiled windows and check: drag A; move A with an existing keyboard dispatcher; open/close a window; explicitly resize; change workspace with workspace movement disabled; compare `all`. Verify config acceptance with `hyprctl configerrors`.
+Do not load both Hyprimate builds at once. Plugin loading/unloading and live configuration changes do not require restarting Hyprland. The operator should still validate a real mouse drag across three tiled windows, then confirm with their own workspace and keybindings. The staged candidate can be removed with `rm ~/.local/lib/hypr/hyprimate-targeted.so` after testing. Verify config acceptance with `hyprctl configerrors`.
 
 ## Unsubmitted pull request
 
@@ -58,6 +78,6 @@ Do not load both Hyprimate builds at once. Plugin loading/unloading and live con
 
 Adds an opt-in movement scope so intentional mouse and keyboard window movement can receive Hyprimate effects while passive tiling reflows remain native Hyprland animations. The default `all` preserves existing behavior; `targeted` marks the moved/resized dispatcher target or active drag target, and `dragged` admits only active pointer manipulation. Intent is tied to weak window references, expires if no matching geometry update arrives, and does not suppress the selected window's acquired settling animation. Workspace movement remains controlled by the existing workspace setting.
 
-Includes generated configuration documentation, core scope regression tests, a build fix for the non-WASM shader consumer, and this report. Automated test results and ABI build status must be added after final validation. Live visual checks remain pending operator confirmation.
+Includes generated configuration documentation, scope regression tests, a build fix for the non-WASM shader consumer, and this report. The candidate builds against the installed ABI; automated test results and the live visual checks recorded above are documented. Live mouse-drag validation remains pending.
 
-**Not submitted.** Submit only after the operator has visually validated the candidate and approved PR submission.
+**Not submitted.** Submit only after the operator has visually validated the mouse-drag behavior and approved PR submission.

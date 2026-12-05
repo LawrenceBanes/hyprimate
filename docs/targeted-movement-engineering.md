@@ -28,7 +28,7 @@ ctest --test-dir build-targeted --output-on-failure -R 'window-(tracker|animatio
 
 Live checks were performed in the running Hyprland session without restarting it. The corrected candidate is now loaded for operator retest with smoke style and `targeted` scope; wobble is disabled and `hyprctl configerrors` is empty. The installed `hyprimate.so` hash remains `b3982602e9165f11b0f0ead7727e2ba1d33dcdf9bb53a52d0490da9f862e72a9`; the refreshed staged candidate hash is `ceca0892f7fa1398c609fa55cabc33ad39ef210d0ec27066a9c400f45d5c0a74`.
 
-Observed visual results with three colored tiled test windows and the smoke style:
+Initial visual results with three colored tiled test windows and the smoke style, before the workspace-motion scope fix:
 
 - `targeted`: with lifecycle effects disabled for the movement sample, the active blue window smoked during a keyboard tile move while the green neighbor reflowed as a normal rectangular surface. Keyboard resize also showed smoke on the dispatched target while other tiled windows reflowed as rectangles. A repeat check after fixing the fallback acquisition path confirmed that a tile swap deforms only the explicitly dispatched window.
 - `all`: keyboard moves showed the original broad deformation on the target and reflowing neighbors.
@@ -49,19 +49,15 @@ The candidate is staged at `~/.local/lib/hypr/hyprimate-targeted.so`; its SHA-25
 install -m 0644 build-targeted/hyprimate.so ~/.local/lib/hypr/hyprimate-targeted.so
 ```
 
-This does not overwrite `hyprimate.so` or load a plugin. For a live test, load the staged candidate and set the scope:
+This does not overwrite `hyprimate.so` or load a plugin. For a live test, load the staged candidate, set the smoke style and scope, then disable wobble. Loading the plugin can reapply the saved wobble setting, so turn wobble off after loading:
 
 ```sh
 hyprctl plugin load ~/.local/lib/hypr/hyprimate-targeted.so
-hyprctl eval 'hl.config({ plugin = { hyprimate = { window = { movement = { scope = "targeted" } } } } })'
-```
-
-Use `dragged` to test active pointer movement, and `all` to compare with the original behavior. To avoid colliding with the existing Hyprland wobble plugin, temporarily disable wobble before loading Hyprimate, then restore it after unloading. A session test can use:
-
-```sh
+hyprctl eval 'hl.config({ plugin = { hyprimate = { window = { style = "smoke", movement = { scope = "targeted" } } } } })'
 hyprctl eval 'hl.config({ decoration = { wobble = { enabled = false } } })'
-hyprctl plugin load ~/.local/lib/hypr/hyprimate-targeted.so
 ```
+
+Use `dragged` to test active pointer movement, and `all` to compare with the original behavior. If changing settings reloads the plugin, disable wobble again after that reload.
 
 Restore/unload with:
 

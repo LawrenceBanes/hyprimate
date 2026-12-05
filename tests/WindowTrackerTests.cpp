@@ -1,6 +1,8 @@
 #include <limits>
+#include <memory>
 
 #include "Check.hpp"
+#include "window/MovementTargetLease.hpp"
 #include "window/WindowTracker.hpp"
 
 using namespace hyprimate;
@@ -16,11 +18,39 @@ int main() {
     CHECK(movement_scope_allows(MovementScope::Targeted, MovementIntent::None, true));
     const auto issued = Clock::time_point{} + std::chrono::seconds(1);
     const auto expires = issued + std::chrono::milliseconds(750);
-    CHECK(movement_target_live(8, 2, 3, expires, 8, 2, 3, issued)); // dispatcher target
-    CHECK(!movement_target_live(8, 2, 3, expires, 9, 2, 3, issued)); // destroyed/replaced identity
-    CHECK(!movement_target_live(8, 2, 3, expires, 8, 4, 3, issued)); // monitor transition
-    CHECK(!movement_target_live(8, 2, 3, expires, 8, 2, 4, issued)); // workspace transition cancels intent
-    CHECK(!movement_target_live(8, 2, 3, expires, 8, 2, 3, expires)); // stale intent expires
+
+    using TargetLease = MovementTargetLease<std::weak_ptr<int>, std::shared_ptr<int>>;
+    TargetLease lease;
+    auto live_window = std::make_shared<int>(1);
+    lease.mark(8, 2, 3, live_window, expires);
+    CHECK(lease.matches(8, 2, 3, live_window, issued));
+    CHECK(!lease.matches(8, 2, 4, live_window, issued)); // workspace change cancels the lease
+    CHECK(!lease.matches(8, 2, 3, live_window, issued)); // switching back cannot revive it
+    CHECK(lease.size() == 0);
+
+    lease.mark(8, 2, 3, live_window, expires);
+    auto replacement = std::make_shared<int>(2);
+    CHECK(!lease.matches(8, 2, 3, replacement, issued)); // identity replacement cancels the lease
+    CHECK(lease.size() == 0);
+
+    {
+        auto destroyed_window = std::make_shared<int>(3);
+        lease.mark(9, 2, 3, destroyed_window, expires);
+    }
+    CHECK(!lease.matches(9, 2, 3, replacement, issued)); // weak reference expired on destruction
+    CHECK(lease.size() == 0);
+
+    lease.mark(8, 2, 3, live_window, expires);
+    CHECK(!lease.matches(8, 2, 3, live_window, expires)); // timeout cancels the lease
+    CHECK(lease.size() == 0);
+
+    lease.mark(8, 2, 3, live_window, expires);
+    lease.consume(8); // observed movement consumes its one-shot intent
+    CHECK(!lease.matches(8, 2, 3, live_window, issued));
+    lease.mark(8, 2, 3, live_window, expires);
+    lease.forget(8); // host window destruction cleanup
+    CHECK(lease.size() == 0);
+
     Observation before;
     before.monitor = 1;
     before.workspace = 1;

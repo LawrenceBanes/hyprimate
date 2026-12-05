@@ -15,6 +15,7 @@
 #include "HyprWindowAnimations.hpp"
 #include "gl/CompositorContext.hpp"
 #include "gl/NativeResource.hpp"
+#include "window/MovementTargetLease.hpp"
 #include "window/WindowAnimationPort.hpp"
 
 class IHyprContinuationBinding;
@@ -167,14 +168,7 @@ class CHyprWindowPort {
     mutable std::vector<Identity<PHLWINDOWREF>> m_windows;
     mutable std::vector<Identity<PHLMONITORREF>> m_monitors;
     mutable std::vector<Identity<PHLWORKSPACEREF>> m_workspaces;
-    struct MovementTarget {
-        hyprimate::animation::WindowId id = 0;
-        hyprimate::animation::MonitorId monitor = 0;
-        hyprimate::animation::WorkspaceId workspace = 0;
-        PHLWINDOWREF window;
-        hyprimate::animation::Clock::time_point expires;
-    };
-    mutable std::vector<MovementTarget> m_movement_targets;
+    mutable hyprimate::animation::MovementTargetLease<PHLWINDOWREF, PHLWINDOW> m_movement_targets;
 #ifdef HYPRIMATE_HAS_SNAPSHOT_PAINT
     struct SnapshotPaint {
         hyprimate::animation::CloseSnapshotPaint proof;

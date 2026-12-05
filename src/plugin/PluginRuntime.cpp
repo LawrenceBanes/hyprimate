@@ -65,13 +65,6 @@ namespace {
         return (std::uint64_t{entropy()} << 32U) | entropy();
     }
 
-    void *exact_action_symbol(const std::vector<SFunctionMatch> &matches, const char *signature) {
-        void *result = nullptr;
-        int count = 0;
-        for (const auto &match : matches) if (match.demangled == signature) { result = match.address; ++count; }
-        return count == 1 ? result : nullptr;
-    }
-
 }  // namespace
 
 class CPluginRuntime::Impl {
@@ -332,18 +325,17 @@ void CPluginRuntime::Impl::install_movement_hooks() {
         return;
     }
     s_movement_hooks = this;
-    struct HookSpec { const char *name; const char *signature; const void *replacement; CFunctionHook **slot; };
+    struct HookSpec { const char *name; const void *target; const void *replacement; CFunctionHook **slot; };
     const std::array specs{
-        HookSpec{"moveInDirection", "Config::Actions::moveInDirection(Math::eDirection, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_move_direction), &m_move_direction_hook},
-        HookSpec{"swapInDirection", "Config::Actions::swapInDirection(Math::eDirection, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_swap_direction), &m_swap_direction_hook},
-        HookSpec{"moveWindowOrGroup", "Config::Actions::moveWindowOrGroup(Math::eDirection, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_move_group), &m_move_group_hook},
-        HookSpec{"move", "Config::Actions::move(Hyprutils::Math::Vector2D const&, bool, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_move_position), &m_move_position_hook},
-        HookSpec{"resize", "Config::Actions::resize(Hyprutils::Math::Vector2D const&, bool, std::optional<Hyprutils::Memory::CSharedPointer<Desktop::View::CWindow> >)", reinterpret_cast<const void *>(&hook_resize), &m_resize_hook},
+        HookSpec{"moveInDirection", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveInDirection)>(&Config::Actions::moveInDirection)), reinterpret_cast<const void *>(&hook_move_direction), &m_move_direction_hook},
+        HookSpec{"swapInDirection", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::swapInDirection)>(&Config::Actions::swapInDirection)), reinterpret_cast<const void *>(&hook_swap_direction), &m_swap_direction_hook},
+        HookSpec{"moveWindowOrGroup", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveWindowOrGroup)>(&Config::Actions::moveWindowOrGroup)), reinterpret_cast<const void *>(&hook_move_group), &m_move_group_hook},
+        HookSpec{"move", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::move)>(&Config::Actions::move)), reinterpret_cast<const void *>(&hook_move_position), &m_move_position_hook},
+        HookSpec{"resize", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::resize)>(&Config::Actions::resize)), reinterpret_cast<const void *>(&hook_resize), &m_resize_hook},
     };
     for (const auto &spec : specs) {
-        const auto address = exact_action_symbol(HyprlandAPI::findFunctionsByName(m_handle, spec.name), spec.signature);
-        if (!address) { notify(std::string("[hyprimate] movement scope dispatcher unavailable: ") + spec.name); continue; }
-        *spec.slot = HyprlandAPI::createFunctionHook(m_handle, address, spec.replacement);
+        if (!spec.target) { notify(std::string("[hyprimate] movement scope dispatcher unavailable: ") + spec.name); continue; }
+        *spec.slot = HyprlandAPI::createFunctionHook(m_handle, spec.target, spec.replacement);
         if (!*spec.slot || !(*spec.slot)->hook()) {
             if (*spec.slot) HyprlandAPI::removeFunctionHook(m_handle, *spec.slot);
             *spec.slot = nullptr;

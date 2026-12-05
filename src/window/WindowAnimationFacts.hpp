@@ -27,12 +27,6 @@ namespace hyprimate::animation {
             (scope == MovementScope::Targeted && intent != MovementIntent::None) ||
             (scope == MovementScope::Dragged && intent == MovementIntent::Dragged);
     }
-    constexpr bool movement_target_live(WindowId expected, MonitorId target_monitor,
-        WorkspaceId target_workspace, Clock::time_point expires, WindowId window,
-        MonitorId monitor, WorkspaceId workspace, Clock::time_point now) noexcept {
-        return expected == window && target_monitor == monitor && target_workspace == workspace && now < expires;
-    }
-
     struct Policy {
         config::Style style{};
         std::optional<config::Style> open_style{}, close_style{};

@@ -301,19 +301,11 @@ std::optional<Observation> CHyprWindowPort::observe(const WindowRef &ref) const 
     result.workspace_moving = PRESENTATION.workspaceOffsetAnimating;
     result.pinned = static_cast<bool>(WINDOW->m_state & Desktop::View::WINDOW_STATE_PINNED);
     result.no_screen_share = WINDOW->m_ruleApplicator->noScreenShare().valueOrDefault();
-    const auto NOW = hyprimate::animation::Clock::now();
-    std::erase_if(m_movement_targets, [&](const auto &target) { return target.expires <= NOW || target.window.expired(); });
-    std::erase_if(m_movement_targets, [&](const auto &target) {
-        if (target.expires <= NOW || target.window.expired()) return true;
-        if (target.id == result.window && target.window.lock() == WINDOW &&
-            !movement_target_live(target.id, target.monitor, target.workspace, target.expires,
-                result.window, result.monitor, result.workspace, NOW)) return true;
-        return false;
-    });
-    if (result.movement_intent == MovementIntent::None && std::any_of(m_movement_targets.begin(), m_movement_targets.end(), [&](const auto &target) {
-            return movement_target_live(target.id, target.monitor, target.workspace, target.expires,
-                result.window, result.monitor, result.workspace, NOW) && target.window.lock() == WINDOW;
-        })) result.movement_intent = MovementIntent::Targeted;
+    if (result.movement_intent == MovementIntent::None &&
+        m_movement_targets.matches(result.window, result.monitor, result.workspace, WINDOW,
+            hyprimate::animation::Clock::now())) {
+        result.movement_intent = MovementIntent::Targeted;
+    }
     return result;
 }
 bool CHyprWindowPort::mapped_blur_required(const WindowRef &ref) {

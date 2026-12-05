@@ -91,16 +91,15 @@ PHLMONITOR CHyprWindowPort::monitor_for(MonitorId monitor_id) const {
 void CHyprWindowPort::mark_movement_target(const PHLWINDOW &window) {
     if (!window) return;
     const auto id = identity(PHLWINDOWREF{window});
-    std::erase_if(m_movement_targets, [&](const auto &target) { return target.id == id || target.window.expired(); });
-    m_movement_targets.push_back({.id = id, .monitor = monitor_identity(window->m_monitor.lock()),
-        .workspace = workspace_identity(window->m_workspace), .window = PHLWINDOWREF{window},
-        .expires = Clock::now() + std::chrono::milliseconds(750)});
+    m_movement_targets.mark(id, monitor_identity(window->m_monitor.lock()),
+        workspace_identity(window->m_workspace), PHLWINDOWREF{window},
+        Clock::now() + std::chrono::milliseconds(750));
 }
 void CHyprWindowPort::consume_movement_target(WindowId window) {
-    std::erase_if(m_movement_targets, [&](const auto &target) { return target.id == window; });
+    m_movement_targets.consume(window);
 }
 void CHyprWindowPort::forget_window_reference(WindowId window) {
-    std::erase_if(m_movement_targets, [&](const auto &target) { return target.id == window || target.window.expired(); });
+    m_movement_targets.forget(window);
     // Keep live weak identities stable if a later host event reports the same object.
     std::erase_if(m_windows, [](const auto &item) { return item.object.expired(); });
 }

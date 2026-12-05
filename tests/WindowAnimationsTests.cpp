@@ -3909,6 +3909,29 @@ namespace {
         CHECK(fixture.probe().motions_started.empty());
     }
 
+    void targeted_scope_admits_only_the_explicit_window_during_workspace_motion() {
+        LifecycleFixture fixture;
+        fixture.policy.opening = false;
+        fixture.policy.movement_scope = MovementScope::Targeted;
+        fixture.module.configure(fixture.policy);
+        fixture.window(1, 1, false);
+        fixture.window(2, 1, false);
+        fixture.frame();
+
+        auto &target = fixture.port.windows.at(1);
+        target.movement_intent = MovementIntent::Targeted;
+        for (const WindowId id : {1, 2}) {
+            auto &window = fixture.port.windows.at(id);
+            window.workspace_moving = true;
+            window.workspace_offset.x = 10;
+        }
+        fixture.frame();
+
+        CHECK(fixture.port.transformers.contains(1));
+        CHECK(!fixture.port.transformers.contains(2));
+        CHECK(fixture.probe().motions_started == std::vector<MotionKind>{MotionKind::Move});
+    }
+
     void mapped_translation_move_retains_resize_samples_without_override() {
         LifecycleFixture fixture;
         fixture.policy.opening = false;
@@ -7902,6 +7925,7 @@ int main() try {
     mapped_movement_scope_gates_passive_windows_before_acquisition();
     mapped_movement_scope_targets_resize_without_animating_neighbours();
     targeted_scope_keeps_workspace_slides_native();
+    targeted_scope_admits_only_the_explicit_window_during_workspace_motion();
     mapped_translation_move_retains_resize_samples_without_override();
     mapped_translation_move_yields_to_selected_resize_and_worker_policy();
     mapped_translation_open_continues_motion_until_close();

@@ -37,7 +37,7 @@ Observed visual results with three colored tiled test windows and the smoke styl
 - With `workspace_movement=false`, switching between test workspaces showed native workspace sliding without movement smoke.
 - The plugin configuration was accepted with no `hyprctl configerrors` output.
 
-The mouse drag case was not visually exercised: this session has no `/dev/uinput`, so the test environment could not synthesize a pointer drag. Automated scope tests cover drag intent policy, but that does not replace live mouse validation. Monitor/workspace mismatch and expiry have helper-level coverage; destruction cleanup is implemented with the weak window reference and `forget_window_reference`, but does not yet have a dedicated host-adapter test. The complete end-to-end matrix requested in the mission is not yet demonstrated.
+The mouse drag case remains unverified. `/dev/uinput` is absent. Although the Wayland virtual-pointer manager was advertised, a synthetic drag did not remain on the isolated test workspace and was stopped; it is not counted as a pass. Automated scope tests cover dragged-intent policy, but that does not replace live mouse validation. Monitor/workspace mismatch, expiry, identity replacement, destruction, consumption, and cleanup have helper-level coverage. The complete end-to-end matrix requested in the mission is not yet demonstrated.
 
 ## Reversible operator validation
 

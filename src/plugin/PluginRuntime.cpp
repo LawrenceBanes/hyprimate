@@ -81,11 +81,20 @@ class CPluginRuntime::Impl {
     void mark_action_target(const std::optional<PHLWINDOW> &window);
     static Config::Actions::ActionResult hook_move_direction(Math::eDirection, std::optional<PHLWINDOW>);
     static Config::Actions::ActionResult hook_swap_direction(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_swap_with(PHLWINDOW, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_swap_next(bool, std::optional<PHLWINDOW>);
     static Config::Actions::ActionResult hook_move_group(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_move_into_group(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_move_out_of_group(Math::eDirection, std::optional<PHLWINDOW>);
+    static Config::Actions::ActionResult hook_move_group_window(bool);
+    static Config::Actions::ActionResult hook_move_into_or_create_group(Math::eDirection, std::optional<PHLWINDOW>);
     static Config::Actions::ActionResult hook_move_position(const Vector2D &, bool, std::optional<PHLWINDOW>);
     static Config::Actions::ActionResult hook_resize(const Vector2D &, bool, std::optional<PHLWINDOW>);
     static Impl *s_movement_hooks;
-    CFunctionHook *m_move_direction_hook = nullptr, *m_swap_direction_hook = nullptr, *m_move_group_hook = nullptr;
+    CFunctionHook *m_move_direction_hook = nullptr, *m_swap_direction_hook = nullptr, *m_swap_with_hook = nullptr;
+    CFunctionHook *m_swap_next_hook = nullptr, *m_move_group_hook = nullptr, *m_move_into_group_hook = nullptr;
+    CFunctionHook *m_move_out_of_group_hook = nullptr, *m_move_group_window_hook = nullptr;
+    CFunctionHook *m_move_into_or_create_group_hook = nullptr;
     CFunctionHook *m_move_position_hook = nullptr, *m_resize_hook = nullptr;
 
   private:
@@ -289,12 +298,74 @@ Config::Actions::ActionResult CPluginRuntime::Impl::hook_swap_direction(
     return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
 }
 
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_swap_with(
+    PHLWINDOW other, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::swapWith);
+    const auto original = owner && owner->m_swap_with_hook
+        ? reinterpret_cast<Fn>(owner->m_swap_with_hook->m_original) : nullptr;
+    if (owner) {
+        owner->mark_action_target(window);
+        owner->mark_action_target(std::optional<PHLWINDOW>{other});
+    }
+    return original ? original(std::move(other), std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_swap_next(
+    bool next, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::swapNext);
+    const auto original = owner && owner->m_swap_next_hook
+        ? reinterpret_cast<Fn>(owner->m_swap_next_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(next, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
 Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_group(
     Math::eDirection direction, std::optional<PHLWINDOW> window) {
     auto *owner = s_movement_hooks;
     using Fn = decltype(&Config::Actions::moveWindowOrGroup);
     const auto original = owner && owner->m_move_group_hook
         ? reinterpret_cast<Fn>(owner->m_move_group_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_into_group(
+    Math::eDirection direction, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::moveIntoGroup);
+    const auto original = owner && owner->m_move_into_group_hook
+        ? reinterpret_cast<Fn>(owner->m_move_into_group_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_out_of_group(
+    Math::eDirection direction, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::moveOutOfGroup);
+    const auto original = owner && owner->m_move_out_of_group_hook
+        ? reinterpret_cast<Fn>(owner->m_move_out_of_group_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(window);
+    return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_group_window(bool forward) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::moveGroupWindow);
+    const auto original = owner && owner->m_move_group_window_hook
+        ? reinterpret_cast<Fn>(owner->m_move_group_window_hook->m_original) : nullptr;
+    if (owner) owner->mark_action_target(std::nullopt);
+    return original ? original(forward) : Config::Actions::actionError("hyprimate movement hook lost its original");
+}
+
+Config::Actions::ActionResult CPluginRuntime::Impl::hook_move_into_or_create_group(
+    Math::eDirection direction, std::optional<PHLWINDOW> window) {
+    auto *owner = s_movement_hooks;
+    using Fn = decltype(&Config::Actions::moveIntoOrCreateGroup);
+    const auto original = owner && owner->m_move_into_or_create_group_hook
+        ? reinterpret_cast<Fn>(owner->m_move_into_or_create_group_hook->m_original) : nullptr;
     if (owner) owner->mark_action_target(window);
     return original ? original(direction, std::move(window)) : Config::Actions::actionError("hyprimate movement hook lost its original");
 }
@@ -329,7 +400,13 @@ void CPluginRuntime::Impl::install_movement_hooks() {
     const std::array specs{
         HookSpec{"moveInDirection", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveInDirection)>(&Config::Actions::moveInDirection)), reinterpret_cast<const void *>(&hook_move_direction), &m_move_direction_hook},
         HookSpec{"swapInDirection", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::swapInDirection)>(&Config::Actions::swapInDirection)), reinterpret_cast<const void *>(&hook_swap_direction), &m_swap_direction_hook},
+        HookSpec{"swapWith", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::swapWith)>(&Config::Actions::swapWith)), reinterpret_cast<const void *>(&hook_swap_with), &m_swap_with_hook},
+        HookSpec{"swapNext", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::swapNext)>(&Config::Actions::swapNext)), reinterpret_cast<const void *>(&hook_swap_next), &m_swap_next_hook},
         HookSpec{"moveWindowOrGroup", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveWindowOrGroup)>(&Config::Actions::moveWindowOrGroup)), reinterpret_cast<const void *>(&hook_move_group), &m_move_group_hook},
+        HookSpec{"moveIntoGroup", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveIntoGroup)>(&Config::Actions::moveIntoGroup)), reinterpret_cast<const void *>(&hook_move_into_group), &m_move_into_group_hook},
+        HookSpec{"moveOutOfGroup", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveOutOfGroup)>(&Config::Actions::moveOutOfGroup)), reinterpret_cast<const void *>(&hook_move_out_of_group), &m_move_out_of_group_hook},
+        HookSpec{"moveGroupWindow", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveGroupWindow)>(&Config::Actions::moveGroupWindow)), reinterpret_cast<const void *>(&hook_move_group_window), &m_move_group_window_hook},
+        HookSpec{"moveIntoOrCreateGroup", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::moveIntoOrCreateGroup)>(&Config::Actions::moveIntoOrCreateGroup)), reinterpret_cast<const void *>(&hook_move_into_or_create_group), &m_move_into_or_create_group_hook},
         HookSpec{"move", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::move)>(&Config::Actions::move)), reinterpret_cast<const void *>(&hook_move_position), &m_move_position_hook},
         HookSpec{"resize", reinterpret_cast<const void *>(static_cast<decltype(&Config::Actions::resize)>(&Config::Actions::resize)), reinterpret_cast<const void *>(&hook_resize), &m_resize_hook},
     };
@@ -345,7 +422,10 @@ void CPluginRuntime::Impl::install_movement_hooks() {
 }
 
 void CPluginRuntime::Impl::unhook_movement_hooks() {
-    for (auto **slot : {&m_move_direction_hook, &m_swap_direction_hook, &m_move_group_hook, &m_move_position_hook, &m_resize_hook}) {
+    for (auto **slot : {&m_move_direction_hook, &m_swap_direction_hook, &m_swap_with_hook, &m_swap_next_hook,
+             &m_move_group_hook, &m_move_into_group_hook, &m_move_out_of_group_hook,
+             &m_move_group_window_hook, &m_move_into_or_create_group_hook,
+             &m_move_position_hook, &m_resize_hook}) {
         if (*slot) HyprlandAPI::removeFunctionHook(m_handle, *slot);
         *slot = nullptr;
     }

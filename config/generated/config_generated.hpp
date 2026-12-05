@@ -1406,7 +1406,7 @@ inline void registerConfigValues(HANDLE handle, SConfigValues& values) {
     values.m_smokeVariation = makeShared<Config::Values::CFloatValue>("plugin:hyprimate:window:options:smoke:variation", "Changes how much the smoke's shape, movement, density and wisps vary between windows and animations. Zero makes animations alike while keeping natural motion and respecting the chosen directions.", 0.5F,
         Config::Values::SFloatValueOptions{.min = 0.0F, .max = 1.0F});
     values.m_movementEnabled = makeShared<Config::Values::CBoolValue>("plugin:hyprimate:window:movement:enabled", "Turns window movement effects on or off without changing opening or closing effects.", true);
-    values.m_movementScope = makeShared<Config::Values::CStringValue>("plugin:hyprimate:window:movement:scope", "Chooses which window movement receives effects: `all` preserves the original behavior, `targeted` includes explicitly moved or resized windows, and `dragged` includes only an actively dragged or resized window.", "all",
+    values.m_movementScope = makeShared<Config::Values::CStringValue>("plugin:hyprimate:window:movement:scope", "Chooses which window movement receives effects: `all` preserves the original behavior, `targeted` includes only explicitly moved or resized windows and leaves workspace slides native, and `dragged` includes only an actively dragged or resized window.", "all",
         Config::Values::SStringValueOptions{.validator = [](const Config::STRING& value) -> std::expected<void, std::string> {
             if (value == "all" || value == "targeted" || value == "dragged") {
                 return {};

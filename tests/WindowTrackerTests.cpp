@@ -15,7 +15,8 @@ int main() {
     CHECK(!movement_scope_allows(MovementScope::Targeted, MovementIntent::None));
     CHECK(movement_scope_allows(MovementScope::Dragged, MovementIntent::Dragged));
     CHECK(!movement_scope_allows(MovementScope::Dragged, MovementIntent::Targeted));
-    CHECK(movement_scope_allows(MovementScope::Targeted, MovementIntent::None, true));
+    CHECK(!movement_scope_allows(MovementScope::Targeted, MovementIntent::None));
+    CHECK(movement_scope_allows(MovementScope::All, MovementIntent::None));
     const auto issued = Clock::time_point{} + std::chrono::seconds(1);
     const auto expires = issued + std::chrono::milliseconds(750);
 

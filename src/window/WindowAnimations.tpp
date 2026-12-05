@@ -617,9 +617,8 @@ namespace hyprimate::animation {
     std::optional<MotionKind> CWindowAnimations<Port, StyleList<Styles...>>::motion_kind(
         const Tracked &window, const Observation &observation, const std::optional<Motion> &motion) const {
         if (!m_policy.enabled || m_policy.inert || !m_policy.movement) return std::nullopt;
-        const bool workspace_motion = motion && (motion->workspace_moving || motion->workspace_shifted);
         const bool admitted = movement_scope_allows(m_policy.movement_scope,
-            observation.movement_intent, workspace_motion);
+            observation.movement_intent);
         if (!admitted) return std::nullopt;
         if (observation.resize_held) return MotionKind::Resize;
         if (observation.held) return MotionKind::Move;

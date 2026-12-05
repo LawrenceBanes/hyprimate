@@ -21,9 +21,8 @@ namespace hyprimate::animation {
     struct ContinuationAdvance;
     enum class MovementIntent : std::uint8_t { None, Targeted, Dragged };
     enum class MovementScope : std::uint8_t { All, Targeted, Dragged };
-    constexpr bool movement_scope_allows(MovementScope scope, MovementIntent intent,
-        bool workspace_motion = false) noexcept {
-        return workspace_motion || scope == MovementScope::All ||
+    constexpr bool movement_scope_allows(MovementScope scope, MovementIntent intent) noexcept {
+        return scope == MovementScope::All ||
             (scope == MovementScope::Targeted && intent != MovementIntent::None) ||
             (scope == MovementScope::Dragged && intent == MovementIntent::Dragged);
     }
